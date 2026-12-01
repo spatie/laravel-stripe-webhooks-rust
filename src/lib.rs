@@ -1,24 +1,38 @@
 #![doc = include_str!("../README.md")]
 
-use laravel::foundation::ServiceProvider;
+mod config;
+mod job;
+mod profile;
+mod signature;
+
+pub use config::Config;
+pub use job::{ProcessStripeWebhookJob, StripeWebhookCall, StripeWebhookEvent};
+pub use profile::StripeWebhookProfile;
+pub use signature::StripeSignatureValidator;
+pub use spatie_laravel_webhook_client as webhook_client;
+
+use laravel::{
+    config::Section,
+    foundation::ServiceProvider,
+    http::{Request, Response},
+};
+use spatie_laravel_webhook_client::Error;
 use spatie_package_tools::Package;
 
-/// Package settings that applications can override during configuration.
-#[derive(Clone, Debug)]
-pub struct Config {
-    /// Whether the package is enabled.
-    pub enabled: bool,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self { enabled: true }
-    }
-}
-
-/// Register the package's defaults with the application.
+/// Register typed Stripe defaults using the framework's provider lifecycle.
+/// Register the webhook-client provider too for storage migrations and commands.
 pub fn service_provider() -> impl ServiceProvider {
-    Package::new("{{package_name}}").config_defaults(Config::default())
+    Package::new("stripe-webhooks").config(|config, env| {
+        config.set(Config::new(
+            env.get::<String>("STRIPE_WEBHOOK_SECRET")
+                .unwrap_or_default(),
+        ));
+    })
+}
+
+/// A native route handler for the default configured Stripe endpoint.
+pub async fn stripe_webhooks(config: Section<Config>, request: Request) -> Result<Response, Error> {
+    config.processor().process(request).await
 }
 
 #[cfg(doctest)]

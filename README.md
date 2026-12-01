@@ -1,61 +1,48 @@
-# {{description}}
+# Handle Stripe webhooks in a Laravel Rust application
 
-Registry publication is disabled while this package is under development.
+Verify incoming Stripe signatures, store webhook calls, and handle event types with your own jobs or listeners. Built on [Laravel Webhook Client](https://github.com/spatie/laravel-webhook-client-rust).
 
-<!--delete-->
----
-Use this template to create a Laravel Rust package:
+```rust
+# #[tokio::main]
+# async fn main() {
+use laravel::Application;
+use spatie_laravel_stripe_webhooks::{service_provider, stripe_webhooks, webhook_client};
 
-1. Press "Use this template" and create a repository named `laravel-<name>-rust`.
-2. Run `python3 configure.py` (Windows: `py -3 configure.py`) to replace the placeholders and remove the template-only files.
-3. Have fun creating your package.
+let app = Application::configure()
+#     .replace_env(laravel::config::Env::default())
+    .with_providers(|providers| {
+        providers.add(webhook_client::service_provider());
+        providers.add(service_provider());
+    })
+    .with_routing(|routing, _| {
+        routing.routes(|route| {
+            route.post("/stripe-webhooks", stripe_webhooks);
+        });
+    })
+    .create();
+# assert_eq!(app.config().section::<spatie_laravel_stripe_webhooks::Config>().webhook.name, "stripe");
+# }
+```
 
-Requires Python 3.11+ for configuration and [Rust](https://rustup.rs/) 1.99+ for the library. See [SKELETON.md](SKELETON.md) for template maintenance and non-interactive use. This template follows `spatie/package-skeleton-laravel` and `spatie/package-skeleton-rust`; there is no `spatie/package-template-laravel` repository.
-
----
-<!--/delete-->
-{{description}}
+Set `STRIPE_WEBHOOK_SECRET`, run the webhook-client migration, and map event types to your own jobs. Your application decides what each event means for payments and subscriptions.
 
 ## Support us
+
+[<img src="https://spatie.be/github-ad-image/laravel-stripe-webhooks-rust.jpg" width="419px" />](https://spatie.be/github-ad-click/laravel-stripe-webhooks-rust)
 
 We invest a lot of resources into creating [best in class open source packages](https://spatie.be/open-source). You can support us by [buying one of our paid products](https://spatie.be/open-source/support-us).
 
 We highly appreciate you sending us a postcard from your hometown, mentioning which of our package(s) you are using. You'll find our address on [our contact page](https://spatie.be/about-us). We publish all received postcards on [our virtual postcard wall](https://spatie.be/open-source/postcards).
 
-## Installation
+## Documentation
 
-Requires Rust 1.99+ and `laravel-rust =0.1.0` from crates.io. Package-tools is pinned to a reviewed commit in its public Git repository. Use a path dependency during development:
+All documentation is available [on our documentation site](https://spatie.be/docs/laravel-stripe-webhooks-rust/v1/introduction).
 
-```toml
-[dependencies]
-{{crate_name}} = { path = "../{{repository}}" }
-laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false }
+You can install the package with Cargo:
+
+```sh
+cargo add spatie-laravel-stripe-webhooks
 ```
-
-For another repository, use a Git dependency pinned to a reviewed commit. Registry publication is disabled with `publish = false`. No GitHub token is needed for the template's public dependencies. See [installation and setup](docs/installation-and-setup.md).
-
-## Usage
-
-```rust
-# #[tokio::main]
-# async fn main() {
-use laravel::{Application, config::Env};
-use {{crate_import}}::{Config, service_provider};
-
-let app = Application::configure()
-    .replace_env(Env::default())
-    .with_providers(|providers| {
-        providers.add(service_provider());
-    })
-    .create();
-
-assert!(app.config().section::<Config>().enabled);
-# }
-```
-
-See the [usage guide](https://github.com/{{owner}}/{{repository}}/blob/main/docs/usage.md).
-
-The example runs inside an application's async runtime; rustdoc supplies a hidden Tokio entry point. Real applications can keep their normal environment loading instead of `replace_env(Env::default())`.
 
 ## Testing
 
@@ -64,27 +51,25 @@ cargo test --locked --all-targets --all-features
 cargo test --locked --doc --all-features
 ```
 
-See [all quality checks](https://github.com/{{owner}}/{{repository}}/blob/main/docs/testing.md). The README and Markdown guides are tested by rustdoc, including setup on hidden `# ` lines.
-
 ## Changelog
 
-See [CHANGELOG.md](https://github.com/{{owner}}/{{repository}}/blob/main/CHANGELOG.md).
+Please see [CHANGELOG](CHANGELOG.md) for more information on what has changed recently.
 
 ## Contributing
 
-See [CONTRIBUTING.md](https://github.com/{{owner}}/{{repository}}/blob/main/CONTRIBUTING.md) and the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/).
+Please see [CONTRIBUTING](CONTRIBUTING.md) for details.
 
-Using an AI coding agent? Load Apollo's [rust-best-practices skill](https://github.com/apollographql/skills/tree/main/skills/rust-best-practices) when writing or reviewing code in this package.
+## Security vulnerabilities
 
-## Security Vulnerabilities
-
-Report vulnerabilities privately using the instructions in [SECURITY.md](https://github.com/{{owner}}/{{repository}}/blob/main/SECURITY.md).
+Please review [our security policy](SECURITY.md) on how to report security vulnerabilities.
 
 ## Credits
 
-- [{{author_name}}](https://github.com/{{author_username}})
-- [All contributors](https://github.com/{{owner}}/{{repository}}/graphs/contributors)
+- [Freek Van der Herten](https://github.com/freekmurze)
+- [All Contributors](https://github.com/spatie/laravel-stripe-webhooks-rust/graphs/contributors)
+
+A big thank you to [Sebastiaan Luca](https://twitter.com/sebastiaanluca), whose Stripe webhook solution inspired the original package.
 
 ## License
 
-The MIT License (MIT). See [LICENSE.md](https://github.com/{{owner}}/{{repository}}/blob/main/LICENSE.md).
+The MIT License (MIT). Please see [License File](LICENSE.md) for more information.

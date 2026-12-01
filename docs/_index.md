@@ -1,6 +1,6 @@
 ---
 title: v1
-slogan: {{description_quoted}}
-githubUrl: https://github.com/{{owner}}/{{repository}}
+slogan: "Handle Stripe webhooks in a Laravel Rust application"
+githubUrl: https://github.com/spatie/laravel-stripe-webhooks-rust
 branch: main
 ---

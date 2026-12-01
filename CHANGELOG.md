@@ -1,7 +1,8 @@
 # Changelog
 
-All notable changes to `{{crate_name}}` will be documented in this file.
+All notable changes to `spatie-laravel-stripe-webhooks` will be documented in this file.
 
-## Unreleased
+## 0.1.0 - 2026-12-01
 
-- Initial development.
+- Verify Stripe signatures, store webhook calls and dispatch event-specific jobs and events through Laravel Rust.
+- Support Connect endpoint secrets, stored-call retries and replaceable webhook policies and models.
