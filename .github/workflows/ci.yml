@@ -58,7 +58,38 @@ jobs:
       - run: cargo test --locked --all-targets --all-features
       - run: cargo test --locked --doc --all-features
       - run: cargo doc --locked --no-deps --all-features
-      - run: cargo package --locked --allow-dirty
+      - run: cargo package --locked --features database-sqlite --allow-dirty
+
+  database-driver:
+    name: Consumer / ${{ matrix.driver }} only
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        driver: [postgres, mysql]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Check without development SQLite unification
+        run: |
+          mkdir -p target/consumer/src
+          cat > target/consumer/Cargo.toml <<'TOML'
+          [package]
+          name = "driver-consumer"
+          version = "0.0.0"
+          edition = "2024"
+          [dependencies]
+          spatie-laravel-stripe-webhooks = { path = "../..", default-features = false, features = ["database-${{ matrix.driver }}"] }
+          TOML
+          echo 'fn main() { let _ = spatie_laravel_stripe_webhooks::service_provider(); }' > target/consumer/src/main.rs
+          cargo check --manifest-path target/consumer/Cargo.toml
+          cargo tree --manifest-path target/consumer/Cargo.toml -e normal > target/consumer/dependencies.txt
+          if grep -q 'sqlx-sqlite' target/consumer/dependencies.txt; then
+            echo 'SQLite leaked into the consumer dependency graph'
+            exit 1
+          fi
 
   msrv:
     name: MSRV / 1.99.0
