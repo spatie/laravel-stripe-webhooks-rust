@@ -1,13 +1,13 @@
 [package]
 name = "spatie-laravel-stripe-webhooks"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.99"
 authors = ["Freek Van der Herten <freek@spatie.be>"]
 description = "Handle Stripe webhooks in a Laravel Rust application"
 license = "MIT"
 repository = "https://github.com/spatie/laravel-stripe-webhooks-rust"
-documentation = "https://docs.rs/spatie-laravel-stripe-webhooks"
+documentation = "https://spatie.be/docs/laravel-stripe-webhooks-rust/v1/introduction"
 readme = "README.md"
 keywords = ["spatie", "stripe", "webhooks", "laravel"]
 categories = ["web-programming"]
@@ -16,8 +16,11 @@ include = ["/src/", "/tests/*.rs", "/build.rs", "/docs/", "/README.md", "/LICENS
 [lib]
 name = "spatie_laravel_stripe_webhooks"
 
+[package.metadata.docs.rs]
+features = ["database-sqlite"]
+
 [features]
-default = ["database-sqlite"]
+default = []
 database-sqlite = ["laravel/database-sqlite", "spatie-laravel-webhook-client/database-sqlite"]
 database-mysql = ["laravel/database-mysql", "spatie-laravel-webhook-client/database-mysql"]
 database-postgres = ["laravel/database-postgres", "spatie-laravel-webhook-client/database-postgres"]
@@ -25,7 +28,7 @@ database-postgres = ["laravel/database-postgres", "spatie-laravel-webhook-client
 [dependencies]
 laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false }
 spatie-laravel-package-tools = "0.1.0"
-spatie-laravel-webhook-client = { version = "0.1.0", default-features = false }
+spatie-laravel-webhook-client = { version = "0.1.1", default-features = false }
 async-trait = "0.1"
 hmac = "0.12"
 sha2 = "0.10"
@@ -34,6 +37,7 @@ serde_json = "1"
 thiserror = "2"
 
 [dev-dependencies]
+laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false, features = ["database-sqlite"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde = { version = "1", features = ["derive"] }
 axum = { version = "0.8", default-features = false }

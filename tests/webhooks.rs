@@ -4,16 +4,13 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use hmac::{Hmac, Mac};
 use laravel::{
-    Application,
-    config::{Env, database::ConnectionConfig},
-    db,
+    Application, db,
+    foundation::ApplicationBuilder,
     http::{Request, Response},
-    testing::MakesConsoleRequests,
 };
 use serde_json::{Value, json};
 use sha2::Sha256;
@@ -22,21 +19,19 @@ use spatie_laravel_stripe_webhooks::{
     webhook_client::*,
 };
 
-fn app() -> Application {
+fn configure() -> ApplicationBuilder {
     Application::configure()
-        .replace_env(Env::default())
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_env(
+            "DATABASE_URL",
+            "sqlite:////laravel-testing/memory?mode=memory&cache=private",
+        )
+        .refresh_database()
         .with_providers(|providers| {
             providers.add(spatie_laravel_stripe_webhooks::webhook_client::service_provider());
             providers.add(service_provider());
         })
         .with_config(|config, _| {
-            config.database.default = "test".into();
-            let mut connection = ConnectionConfig::new("sqlite::memory:");
-            connection.max_connections = 1;
-            config
-                .database
-                .connections
-                .insert("test".into(), connection);
             config.set(Config::new("whsec_route"));
         })
         .with_routing(|routing, _| {
@@ -44,15 +39,53 @@ fn app() -> Application {
                 route.post("/stripe", spatie_laravel_stripe_webhooks::stripe_webhooks);
             });
         })
-        .create()
+}
+
+fn app() -> Application {
+    configure().create()
+}
+
+#[laravel::test(app = app)]
+async fn http_signature_tolerance_uses_the_application_clock_and_original_bytes(app: Application) {
+    use laravel::testing::MakesHttpRequests;
+
+    let events = laravel::event::fake().only::<StripeWebhookEvent>();
+    let body = r#"{"id":"evt_frozen", "type":"invoice.paid"}"#;
+    // Generated independently with Python's hmac over the literal body above.
+    let signature =
+        "t=1700000000,v1=7369cc751e1f66baaec414900c8bedd8e28f134d44fa2c224349c18dc27a652c";
+    for (time, status) in [
+        ("2023-11-14T22:08:19Z", 400),
+        ("2023-11-14T22:08:20Z", 200),
+        ("2023-11-14T22:18:20Z", 200),
+        ("2023-11-14T22:18:21Z", 400),
+    ] {
+        app.travel_to(time.parse::<laravel::time::Timestamp>().unwrap());
+        app.post("/stripe")
+            .header("Stripe-Signature", signature)
+            .header("content-type", "application/json")
+            .body(body)
+            .await
+            .assert_status(status);
+    }
+    app.travel_to(
+        "2023-11-14T22:13:20Z"
+            .parse::<laravel::time::Timestamp>()
+            .unwrap(),
+    );
+    app.post("/stripe")
+        .header("Stripe-Signature", signature)
+        .header("content-type", "application/json")
+        .body(r#"{"id":"evt_frozen","type":"invoice.paid"}"#)
+        .await
+        .assert_status(400);
+    assert_eq!(db::table("webhook_calls").count().await.unwrap(), 1);
+    events.assert_dispatched_times::<StripeWebhookEvent>(1);
 }
 
 fn request(payload: &Value, secret: &str, query: &str) -> Request {
     let body = payload.to_string();
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
+    let now = laravel::now().timestamp().as_second();
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
     mac.update(format!("{now}.{body}").as_bytes());
     let signature = format!("t={now},v1={}", hex::encode(mac.finalize().into_bytes()));
@@ -82,11 +115,10 @@ impl ProcessWebhookJob<WebhookCall> for Collect {
 async fn route_loads_configuration_and_verifies_a_real_http_request() {
     use laravel::testing::MakesHttpRequests;
     let app = app();
-    app.command("migrate --force --no-interaction")
-        .await
-        .assert_successful();
     let payload = json!({"id":"evt_http", "type":"invoice.paid"});
-    let signed = request(&payload, "whsec_route", "");
+    let signed = app
+        .scope(async || request(&payload, "whsec_route", ""))
+        .await;
     app.post("/stripe")
         .header(
             "Stripe-Signature",
@@ -102,7 +134,12 @@ async fn route_loads_configuration_and_verifies_a_real_http_request() {
         .assert_status(400);
     app.scope(async || {
         assert_eq!(
-            WebhookCall::find(1).await.unwrap().unwrap().payload,
+            db::table("webhook_calls")
+                .first::<WebhookCall>()
+                .await
+                .unwrap()
+                .unwrap()
+                .payload,
             payload
         );
         assert_eq!(db::table("webhook_calls").count().await.unwrap(), 1);
@@ -113,9 +150,6 @@ async fn route_loads_configuration_and_verifies_a_real_http_request() {
 #[tokio::test]
 async fn stored_body_ids_filter_duplicates_without_query_or_other_provider_interference() {
     let app = app();
-    app.command("migrate --force --no-interaction")
-        .await
-        .assert_successful();
     app.scope(async || {
         let events = laravel::event::fake().only::<StripeWebhookEvent>();
         let jobs = Collect::default();
@@ -179,9 +213,6 @@ async fn stored_body_ids_filter_duplicates_without_query_or_other_provider_inter
 #[tokio::test]
 async fn invalid_signatures_are_not_stored_and_missing_types_are_recorded_as_failures() {
     let app = app();
-    app.command("migrate --force --no-interaction")
-        .await
-        .assert_successful();
     app.scope(async || {
         let events = laravel::event::fake().only::<StripeWebhookEvent>();
         let processor = Config::new("whsec_test").processor();
@@ -209,7 +240,12 @@ async fn invalid_signatures_are_not_stored_and_missing_types_are_recorded_as_fai
             );
         }
         assert_eq!(db::table("webhook_calls").count().await.unwrap(), 3);
-        let call = WebhookCall::find(1).await.unwrap().unwrap();
+        let call = db::table("webhook_calls")
+            .order_by(db::col("id").asc())
+            .first::<WebhookCall>()
+            .await
+            .unwrap()
+            .unwrap();
         assert!(
             call.exception.unwrap()["message"]
                 .as_str()
@@ -244,9 +280,6 @@ impl DefaultJob {
 #[tokio::test]
 async fn dispatches_typed_native_jobs_with_fallback_and_events_even_without_jobs() {
     let app = app();
-    app.command("migrate --force --no-interaction")
-        .await
-        .assert_successful();
     app.scope(async || {
         let queue = laravel::queue::fake();
         let events = laravel::event::fake().only::<StripeWebhookEvent>();
@@ -302,9 +335,6 @@ async fn dispatches_typed_native_jobs_with_fallback_and_events_even_without_jobs
 #[tokio::test]
 async fn connect_uses_the_selected_secret_and_retains_the_connected_account() {
     let app = app();
-    app.command("migrate --force --no-interaction")
-        .await
-        .assert_successful();
     app.scope(async || {
         let jobs = Collect::default();
         let mut config = Config::new("whsec_default");
@@ -346,9 +376,6 @@ impl ProcessWebhookJob<WebhookCall> for FailOnce {
 #[tokio::test]
 async fn retrying_stored_calls_clears_the_previous_processing_exception() {
     let app = app();
-    app.command("migrate --force --no-interaction")
-        .await
-        .assert_successful();
     app.scope(async || {
         let mut config = Config::new("whsec_test");
         config.jobs =
@@ -364,14 +391,18 @@ async fn retrying_stored_calls_clears_the_previous_processing_exception() {
                 .await
                 .is_err()
         );
-        let mut call = WebhookCall::find(1).await.unwrap().unwrap();
+        let mut call = db::table("webhook_calls")
+            .first::<WebhookCall>()
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(
             call.exception.as_ref().unwrap()["message"],
             "temporary failure"
         );
         processor.dispatch(&mut call).await.unwrap();
         assert!(
-            WebhookCall::find(1)
+            WebhookCall::find(call.id)
                 .await
                 .unwrap()
                 .unwrap()

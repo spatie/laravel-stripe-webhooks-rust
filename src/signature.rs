@@ -1,4 +1,4 @@
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use hmac::{Hmac, Mac};
 use laravel::http::Request;
@@ -83,10 +83,11 @@ impl SignatureValidator for StripeSignatureValidator {
         if !self.verify_signature {
             return Ok(true);
         }
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|error| Error::Custom(Box::new(error)))?
-            .as_secs();
+        let now = laravel::now()
+            .timestamp()
+            .as_second()
+            .try_into()
+            .map_err(|error| Error::Custom(Box::new(error)))?;
         self.verify_at(
             request.content().ok_or(Error::BodyUnavailable)?,
             request
