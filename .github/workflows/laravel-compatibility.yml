@@ -45,11 +45,12 @@ jobs:
           else
             cargo update -p spatie-laravel-package-tools --precise "$PACKAGE_TOOLS_VERSION"
           fi
+          framework=$(cargo pkgid laravel-rust)
           if [ "$LARAVEL_VERSION" = latest ]; then
             latest=$(curl -fsS https://index.crates.io/la/ra/laravel-rust | jq -rs '[.[] | select(.yanked == false) | .vers | select(test("^0[.][0-9]+[.][0-9]+$"))] | max_by(split(".") | map(tonumber))')
-            cargo update -p laravel-rust --precise "$latest"
+            cargo update -p "$framework" --precise "$latest"
           else
-            cargo update -p laravel-rust --precise "$LARAVEL_VERSION"
+            cargo update -p "$framework" --precise "$LARAVEL_VERSION"
           fi
       - run: cargo test --locked --all-targets --all-features
       - run: cargo test --locked --doc --all-features
