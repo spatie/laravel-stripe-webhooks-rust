@@ -86,7 +86,7 @@ jobs:
           echo 'fn main() { let _ = spatie_laravel_stripe_webhooks::service_provider(); }' > target/consumer/src/main.rs
           cargo check --manifest-path target/consumer/Cargo.toml
           cargo tree --manifest-path target/consumer/Cargo.toml -e normal > target/consumer/dependencies.txt
-          if grep -q 'sqlx-sqlite' target/consumer/dependencies.txt; then
+          if grep -Eq 'sqlx-sqlite|rusqlite' target/consumer/dependencies.txt; then
             echo 'SQLite leaked into the consumer dependency graph'
             exit 1
           fi
