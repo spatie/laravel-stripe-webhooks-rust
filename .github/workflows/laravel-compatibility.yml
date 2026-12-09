@@ -24,8 +24,16 @@ jobs:
         include:
           - laravel: '0.1.0'
             package-tools: '0.1.0'
+            webhook-client: '0.1.1'
+          - laravel: '0.2.0'
+            package-tools: '0.1.7'
+            webhook-client: '0.1.5'
+          - laravel: '0.3.0'
+            package-tools: '0.1.8'
+            webhook-client: '0.1.6'
           - laravel: latest
             package-tools: latest
+            webhook-client: latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -34,23 +42,31 @@ jobs:
         env:
           LARAVEL_VERSION: ${{ matrix.laravel }}
           PACKAGE_TOOLS_VERSION: ${{ matrix.package-tools }}
+          WEBHOOK_CLIENT_VERSION: ${{ matrix.webhook-client }}
         run: |
           if [ "$LARAVEL_VERSION" = latest ]; then
-            cargo update -p spatie-laravel-webhook-client
-          else
-            cargo update -p spatie-laravel-webhook-client --precise 0.1.1
+            export LARAVEL_VERSION=$(curl -fsS https://index.crates.io/la/ra/laravel-rust | jq -rs '[.[] | select(.yanked == false) | .vers | select(test("^0[.][0-9]+[.][0-9]+$"))] | max_by(split(".") | map(tonumber))')
           fi
-          if [ "$PACKAGE_TOOLS_VERSION" = latest ]; then
-            cargo update -p spatie-laravel-package-tools
-          else
-            cargo update -p spatie-laravel-package-tools --precise "$PACKAGE_TOOLS_VERSION"
-          fi
-          framework=$(cargo pkgid laravel-rust)
-          if [ "$LARAVEL_VERSION" = latest ]; then
-            latest=$(curl -fsS https://index.crates.io/la/ra/laravel-rust | jq -rs '[.[] | select(.yanked == false) | .vers | select(test("^0[.][0-9]+[.][0-9]+$"))] | max_by(split(".") | map(tonumber))')
-            cargo update -p "$framework" --precise "$latest"
-          else
+          python3 <<'PY'
+          import os
+          import pathlib
+          import re
+
+          manifest = pathlib.Path("Cargo.toml")
+          text = manifest.read_text()
+          for name, variable in [("laravel", "LARAVEL_VERSION"), ("spatie-laravel-package-tools", "PACKAGE_TOOLS_VERSION"), ("spatie-laravel-webhook-client", "WEBHOOK_CLIENT_VERSION")]:
+              version = os.environ[variable]
+              if version != "latest":
+                  text = re.sub(
+                      rf'(?m)^({name} = (?:\{{[^\n]*?version = )?)"[^"]+"',
+                      rf'\g<1>"={version}"', text,
+                  )
+          manifest.write_text(text)
+          PY
+          cargo update
+          for framework in $(cargo metadata --locked --format-version 1 | jq -r --arg version "$LARAVEL_VERSION" '.packages[] | select(.name == "laravel-rust" and .version != $version) | "laravel-rust@\(.version)"'); do
             cargo update -p "$framework" --precise "$LARAVEL_VERSION"
-          fi
+          done
+          cargo tree --depth 1
       - run: cargo test --locked --all-targets --all-features
       - run: cargo test --locked --doc --all-features
