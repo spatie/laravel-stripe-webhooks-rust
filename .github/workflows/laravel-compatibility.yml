@@ -22,15 +22,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - laravel: '0.1.0'
-            package-tools: '0.1.0'
-            webhook-client: '0.1.1'
-          - laravel: '0.2.0'
-            package-tools: '0.1.7'
-            webhook-client: '0.1.5'
           - laravel: '0.3.0'
             package-tools: '0.1.8'
-            webhook-client: '0.1.6'
+            webhook-client: '0.1.7'
           - laravel: latest
             package-tools: latest
             webhook-client: latest

@@ -426,6 +426,12 @@ impl StripeWebhookCall for CustomCall {
 }
 struct CustomModel;
 #[async_trait]
+impl WebhookCallLookup for CustomModel {
+    async fn exists(&self, _: &str, _: &str, _: &str) -> Result<bool, Error> {
+        Ok(false)
+    }
+}
+#[async_trait]
 impl WebhookCallModel for CustomModel {
     type Call = CustomCall;
     async fn store_webhook(
@@ -452,7 +458,11 @@ impl SignatureValidator for CustomSignature {
 struct CustomProfile;
 #[async_trait]
 impl WebhookProfile for CustomProfile {
-    async fn should_process(&self, request: &Request) -> Result<bool, Error> {
+    async fn should_process(
+        &self,
+        request: &Request,
+        _: &dyn WebhookCallLookup,
+    ) -> Result<bool, Error> {
         Ok(request.parse::<Value>()?["accept"] == true)
     }
 }
@@ -500,4 +510,124 @@ async fn signature_profile_response_model_and_per_event_jobs_are_all_swappable()
         assert_eq!(*jobs.0.lock().unwrap(), [17]);
     })
     .await;
+}
+
+struct CustomTableModel;
+
+#[async_trait]
+impl WebhookCallLookup for CustomTableModel {
+    async fn exists(&self, name: &str, payload_key: &str, value: &str) -> Result<bool, Error> {
+        Ok(db::table("custom_webhook_calls")
+            .filter(db::col("name").eq(name))
+            .filter(db::col(format!("payload->{payload_key}")).eq(value))
+            .exists()
+            .await?)
+    }
+}
+
+#[async_trait]
+impl WebhookCallModel for CustomTableModel {
+    type Call = CustomCall;
+
+    async fn store_webhook(
+        &self,
+        config: &WebhookConfig,
+        request: &Request,
+        _: &[Attachment],
+    ) -> Result<CustomCall, Error> {
+        let payload: Value = request.parse()?;
+        db::table("custom_webhook_calls")
+            .insert(db::values! { name: config.name.clone(), payload: db::Json(&payload) })
+            .await?;
+        Ok(CustomCall {
+            payload,
+            tenant: 17,
+        })
+    }
+
+    async fn save_exception(&self, _: &mut CustomCall, _: Option<Value>) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+#[laravel::test(app = app)]
+async fn custom_table_duplicates_are_stored_and_dispatched_only_once(_: Application) {
+    db::default_connection()
+        .unwrap()
+        .schema()
+        .create("custom_webhook_calls", |table| {
+            table.id();
+            table.string("name");
+            table.json("payload");
+        })
+        .await
+        .unwrap();
+    let events = laravel::event::fake().only::<StripeWebhookEvent<CustomCall>>();
+    let jobs = CustomJob::default();
+    let config = Config::new("whsec_custom");
+    let processor = WebhookProcessor::new(
+        config.webhook_config(None).unwrap(),
+        CustomTableModel,
+        ProcessStripeWebhookJob::default().job("invoice.paid", jobs.clone()),
+    );
+    let payload = json!({"id":"evt_custom_one", "type":"invoice.paid"});
+    let mut foreign = request(&payload, "whsec_custom", "");
+    foreign.load_input().await.unwrap();
+    CustomTableModel
+        .store_webhook(
+            &WebhookConfig::new("other-provider", "unused"),
+            &foreign,
+            &[],
+        )
+        .await
+        .unwrap();
+
+    for _ in 0..2 {
+        let response = processor
+            .process(request(&payload, "whsec_custom", "?id=evt_wrong"))
+            .await
+            .unwrap();
+        assert_eq!(response.into_http().status(), 200);
+    }
+    assert_eq!(
+        db::table("custom_webhook_calls")
+            .filter(db::col("name").eq("stripe"))
+            .count()
+            .await
+            .unwrap(),
+        1,
+    );
+    events.assert_dispatched_times::<StripeWebhookEvent<CustomCall>>(1);
+    assert_eq!(*jobs.0.lock().unwrap(), [17]);
+
+    let mut default_call = request(
+        &json!({"id":"evt_custom_two", "type":"invoice.paid"}),
+        "whsec_custom",
+        "",
+    );
+    default_call.load_input().await.unwrap();
+    DatabaseWebhookCallModel
+        .store_webhook(&config.webhook, &default_call, &[])
+        .await
+        .unwrap();
+    let response = processor
+        .process(request(
+            &json!({"id":"evt_custom_two", "type":"invoice.paid"}),
+            "whsec_custom",
+            "?id=evt_custom_one",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.into_http().status(), 200);
+    assert_eq!(db::table("custom_webhook_calls").count().await.unwrap(), 3);
+    assert_eq!(db::table("webhook_calls").count().await.unwrap(), 1);
+    let dispatched = events.dispatched::<StripeWebhookEvent<CustomCall>>();
+    assert_eq!(
+        dispatched
+            .iter()
+            .map(|event| event.webhook_call.payload["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["evt_custom_one", "evt_custom_two"],
+    );
+    assert_eq!(*jobs.0.lock().unwrap(), [17, 17]);
 }

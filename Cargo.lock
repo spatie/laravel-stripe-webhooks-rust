@@ -3300,7 +3300,7 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-stripe-webhooks"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "async-trait",
  "axum",
@@ -3319,9 +3319,9 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-webhook-client"
-version = "0.1.6"
+version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10f26cbe86b7e28149b3235902d81b3db79f57bfd0160f63a2bf8505cdd4a2c9"
+checksum = "916c26bf9929355decb9ecb90c843a01e15b1ccf63e1d5ccf2d5cb30ac8fedaf"
 dependencies = [
  "async-trait",
  "base64 0.23.1",

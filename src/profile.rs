@@ -1,7 +1,7 @@
 use async_trait::async_trait;
-use laravel::{db, http::Request};
+use laravel::http::Request;
 use serde_json::Value;
-use spatie_laravel_webhook_client::{Error, WebhookProfile};
+use spatie_laravel_webhook_client::{Error, WebhookCallLookup, WebhookProfile};
 
 /// Ignore event IDs already stored under the `stripe` webhook name.
 ///
@@ -12,7 +12,11 @@ pub struct StripeWebhookProfile;
 
 #[async_trait]
 impl WebhookProfile for StripeWebhookProfile {
-    async fn should_process(&self, request: &Request) -> Result<bool, Error> {
+    async fn should_process(
+        &self,
+        request: &Request,
+        store: &dyn WebhookCallLookup,
+    ) -> Result<bool, Error> {
         let body = request.content().ok_or(Error::BodyUnavailable)?;
         let payload: Value =
             serde_json::from_slice(body).map_err(|error| Error::Custom(Box::new(error)))?;
@@ -23,10 +27,6 @@ impl WebhookProfile for StripeWebhookProfile {
         else {
             return Ok(true);
         };
-        Ok(!db::table("webhook_calls")
-            .filter(db::col("name").eq("stripe"))
-            .filter(db::col("payload->id").eq(id))
-            .exists()
-            .await?)
+        Ok(!store.exists("stripe", "id", id).await?)
     }
 }
