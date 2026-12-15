@@ -36,7 +36,9 @@ The webhook-client extension points allow applications to replace the signature 
 - Pass a custom `WebhookCallModel` to `WebhookProcessor::new(config.webhook_config(None)?, model, jobs)`.
 - Map an application dispatcher with `.job(event_type, dispatcher)` or replace the entire processing dispatcher.
 
-A model's associated `Call` type remains intact through storage, retries, events and jobs. Implement `StripeWebhookCall::stripe_payload()` for your call type to use `ProcessStripeWebhookJob<YourCall>`, and listen for `StripeWebhookEvent<YourCall>`. You can instead implement `ProcessWebhookJob<YourCall>` directly. If your model stores elsewhere, replace the default profile too, since it queries `webhook_calls`.
+A model's associated `Call` type remains intact through storage, retries, events and jobs. Implement `StripeWebhookCall::stripe_payload()` for your call type to use `ProcessStripeWebhookJob<YourCall>`, and listen for `StripeWebhookEvent<YourCall>`. You can instead implement `ProcessWebhookJob<YourCall>` directly.
+
+Implement `WebhookCallLookup::exists(name, payload_key, value)` alongside `WebhookCallModel`, querying the same table, connection or store used by `store_webhook`. Match both the webhook name and the string payload field. The processor passes this lookup to the default Stripe profile, so custom storage no longer needs a replacement profile for duplicate detection. Lookup errors stop processing rather than allowing a duplicate through.
 
 See the client's [customization guide](https://spatie.be/docs/laravel-webhook-client-rust/v1/customizing-the-package) for its trait contracts.
 
@@ -51,13 +53,13 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use laravel::http::Request;
 use spatie_laravel_stripe_webhooks::Config;
-use spatie_laravel_stripe_webhooks::webhook_client::{Error, WebhookProfile};
+use spatie_laravel_stripe_webhooks::webhook_client::{Error, WebhookCallLookup, WebhookProfile};
 
 struct OnlyInvoices;
 
 #[async_trait]
 impl WebhookProfile for OnlyInvoices {
-    async fn should_process(&self, request: &Request) -> Result<bool, Error> {
+    async fn should_process(&self, request: &Request, _: &dyn WebhookCallLookup) -> Result<bool, Error> {
         let event: serde_json::Value = request.parse()?;
         Ok(event["type"].as_str().is_some_and(|kind| kind.starts_with("invoice.")))
     }

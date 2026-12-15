@@ -9,7 +9,9 @@ Install the package with Cargo:
 cargo add spatie-laravel-stripe-webhooks --features database-sqlite
 ```
 
-Use Rust 1.99 or newer and `laravel-rust` >=0.1.0, <1.0. The package builds on `spatie-laravel-webhook-client` 0.1.1 and registers its defaults through `spatie-laravel-package-tools`.
+Use Rust 1.99 or newer and `laravel-rust` >=0.3.0, <1.0. The package builds on `spatie-laravel-webhook-client` 0.1.7 and registers its defaults through `spatie-laravel-package-tools` 0.1.8 or later.
+
+When upgrading to 0.1.4, custom models must implement `WebhookCallLookup`, and custom profiles must accept a `&dyn WebhookCallLookup` parameter. The default profile now queries your selected model's store automatically. See [advanced usage](advanced-usage.md) for the storage contract.
 
 No database driver is enabled by default. Select `database-sqlite`, `database-mysql` or `database-postgres`, matching your application's Laravel database driver. A driver enabled directly on the application's Laravel dependency also works through Cargo feature unification. When upgrading from 0.1.0 to 0.1.1, explicitly enable SQLite if you previously relied on the package default. Existing stored calls and signatures keep their formats.
 

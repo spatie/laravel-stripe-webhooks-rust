@@ -78,7 +78,7 @@ Verification uses the original request body and `Stripe-Signature` header. Inval
 
 Stripe can deliver the same event more than once. Duplicate filtering uses the event ID in the signed JSON body, not a query parameter or route attribute. Other webhook providers' IDs must not suppress Stripe calls.
 
-The default profile checks `webhook_calls` under the name `stripe`. This prevents sequential duplicates, not concurrent races between the lookup and insert. Use a custom model/profile with an atomic claim or database constraint when stronger delivery deduplication is required. Events without a non-empty string ID cannot be deduplicated by this profile.
+The default profile queries the processor's selected store under the name `stripe`, matching the payload's `id` field. With the default model, this still checks `webhook_calls`; a custom model's lookup checks its own storage. This prevents sequential duplicates, not concurrent races between the lookup and insert. Use a custom model/profile with an atomic claim or database constraint when stronger delivery deduplication is required. Events without a non-empty string ID cannot be deduplicated by this profile.
 
 Do not treat delivery deduplication as a transaction covering your business logic. Use database constraints or transactions for effects such as crediting an account. Pruning calls also removes their duplicate-detection history.
 
