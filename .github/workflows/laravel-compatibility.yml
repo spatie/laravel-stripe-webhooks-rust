@@ -23,8 +23,11 @@ jobs:
       matrix:
         include:
           - laravel: '0.3.0'
-            package-tools: '0.1.8'
-            webhook-client: '0.1.7'
+            package-tools: '0.1.9'
+            webhook-client: '0.1.8'
+          - laravel: '0.4.0'
+            package-tools: '0.1.9'
+            webhook-client: '0.1.8'
           - laravel: latest
             package-tools: latest
             webhook-client: latest
