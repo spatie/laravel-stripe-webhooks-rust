@@ -2,6 +2,10 @@
 
 All notable changes to `spatie-laravel-stripe-webhooks` will be documented in this file.
 
+## 0.1.5 - 2026-12-17
+
+- Require package-tools 0.1.9 and webhook-client 0.1.8, refresh dependencies, and verify Laravel Rust 0.3, 0.4, and latest compatibility.
+
 ## 0.1.4 - 2026-12-15
 
 - Detect duplicate Stripe events through the processor's selected storage model, including custom tables, while retaining webhook-name and signed event-ID filtering.
