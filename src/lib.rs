@@ -22,7 +22,7 @@ use spatie_package_tools::Package;
 /// Register typed Stripe defaults using the framework's provider lifecycle.
 /// Register the webhook-client provider too for storage migrations and commands.
 pub fn service_provider() -> impl ServiceProvider {
-    Package::new("stripe-webhooks").config(|config, env| {
+    Package::<Config>::new("stripe-webhooks").config(|config, env| {
         config.set(Config::new(
             env.get::<String>("STRIPE_WEBHOOK_SECRET")
                 .unwrap_or_default(),
