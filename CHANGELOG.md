@@ -2,6 +2,11 @@
 
 All notable changes to `spatie-laravel-stripe-webhooks` will be documented in this file.
 
+## 0.1.6 - 2026-12-18
+
+- Require Package Tools 0.1.10 and Webhook Client 0.1.9 so nested providers retain each package's configuration and registrations.
+- Identify the Stripe package by its existing `Config` type without changing the public provider function signature.
+
 ## 0.1.5 - 2026-12-17
 
 - Require package-tools 0.1.9 and webhook-client 0.1.8, refresh dependencies, and verify Laravel Rust 0.3, 0.4, and latest compatibility.
